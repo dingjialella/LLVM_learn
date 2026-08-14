@@ -1,4 +1,8 @@
-# 第 5 章：控制流（if/then/else + for）
+# 支持单独构建：cd ch5_control_flow && cmake -B build -G Ninja && ninja -C build
+cmake_minimum_required(VERSION 3.16)
+project(ch5 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+
 add_executable(ch5
   main.cpp
   Lexer.cpp

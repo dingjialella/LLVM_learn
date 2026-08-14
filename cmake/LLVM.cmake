@@ -1,13 +1,11 @@
 # =============================================================================
 # 获取 LLVM 的编译/链接参数（通过 llvm-config-18）。
-# 在任何需要链接 LLVM 的 target 里 include 这个文件，然后用 LLVM_CXXFLAGS /
-# LLVM_LINK_FLAGS 即可。
-#
-# 本环境里 LLVM 是单个共享库 libLLVM-18.so（llvm-config --libs 返回 -lLLVM-18），
-# 所以不需要逐个列 LLVMXxx 组件，链接 -lLLVM-18 就全有了。
+# 自包含：不依赖被 include 的位置，只用 PATH 里的 llvm-config。
+# 在任何需要链接 LLVM 的 target 里 include 这个文件，然后用 LLVM_CXXFLAGS_LIST /
+# LLVM_LINK_FLAGS_LIST 即可。
 # =============================================================================
 find_program(LLVM_CONFIG_BIN llvm-config-18 llvm-config
-             HINTS /usr/lib/llvm-18/bin /usr/bin)
+             HINTS /usr/lib/llvm-18/bin /usr/bin $ENV{LLVM_BIN})
 if(NOT LLVM_CONFIG_BIN)
   message(FATAL_ERROR "找不到 llvm-config，请确认 llvm-18-dev 已安装")
 endif()

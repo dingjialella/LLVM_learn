@@ -38,9 +38,20 @@ std::unique_ptr<JIT> JIT::create() {
   return std::unique_ptr<JIT>(new JIT(std::move(*J)));
 }
 
-// 把一个 ThreadSafeModule 加进 JIT 的 main JITDylib。
-llvm::Error JIT::addModule(llvm::orc::ThreadSafeModule TSM) {
-  return LLJIT->addIRModule(std::move(TSM));
+// 把一个 ThreadSafeModule 加进 JIT 的 main JITDylib，用独立的 ResourceTracker 管理。
+// 返回 tracker：调用方执行完顶层表达式后用它 remove 掉 module，避免同名符号冲突。
+llvm::Expected<llvm::orc::ResourceTrackerSP>
+JIT::addModule(llvm::orc::ThreadSafeModule TSM) {
+  auto &JD = LLJIT->getMainJITDylib();
+  auto RT = JD.createResourceTracker();
+  if (auto Err = LLJIT->addIRModule(RT, std::move(TSM)))
+    return std::move(Err);
+  return RT;
+}
+
+// 删除某个 tracker 管理的 module（连带它定义的所有符号）。
+llvm::Error JIT::removeModule(llvm::orc::ResourceTrackerSP RT) {
+  return RT->remove();
 }
 
 // 按名字查找符号地址。

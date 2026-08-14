@@ -1,4 +1,8 @@
-# 第 6 章：用户自定义运算符
+# 支持单独构建：cd ch6_operators && cmake -B build -G Ninja && ninja -C build
+cmake_minimum_required(VERSION 3.16)
+project(ch6 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+
 add_executable(ch6
   main.cpp
   Lexer.cpp

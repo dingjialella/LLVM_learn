@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "llvm/ExecutionEngine/Orc/Core.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
 #include "llvm/IR/Function.h"
@@ -27,9 +28,14 @@ public:
   // 工厂方法：创建并初始化 JIT。失败返回 nullptr。
   static std::unique_ptr<JIT> create();
 
-  // 把当前 TheModule 移交给 JIT 编译。
-  // 返回这个 module 里函数的查找资源（key），后续 getFunction 用它定位。
-  llvm::Error addModule(llvm::orc::ThreadSafeModule TSM);
+  // 把一个 ThreadSafeModule 加进 JIT，用一个新建的 ResourceTracker 管理。
+  // 返回这个 tracker——顶层表达式执行完后用它 remove 掉对应 module，
+  // 避免同名符号（如多次 __anon_expr）冲突。
+  llvm::Expected<llvm::orc::ResourceTrackerSP>
+  addModule(llvm::orc::ThreadSafeModule TSM);
+
+  // 删除某个 tracker 管理的 module（连带它定义的所有符号）。
+  llvm::Error removeModule(llvm::orc::ResourceTrackerSP RT);
 
   // 按名字查找已 JIT 编译的函数，返回可调用的函数指针。
   // 用这个让递归调用（如 fib 调 fib）能找到前面编译的版本。

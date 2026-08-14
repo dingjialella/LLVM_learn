@@ -1,5 +1,9 @@
 # 第 2 章：parser + AST
-# 需要链接 LLVM（AST.h 用了 llvm::Value/Function 的声明，dump 用了 raw_ostream）。
+# 支持单独构建：cd ch2_parser && cmake -B build -G Ninja && ninja -C build
+cmake_minimum_required(VERSION 3.16)
+project(ch2 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+
 add_executable(ch2
   main.cpp
   Lexer.cpp

@@ -23,11 +23,13 @@ static void HandleDefinition() {
       FnIR->print(llvm::outs());
       std::cout << "\n";
       // 把当前 Module（含这个新函数）交给 JIT，后面调用时能找到它。
+      // 函数定义要保留在 JIT 里，所以用一个长期 ResourceTracker。
       auto TSM = llvm::orc::ThreadSafeModule(std::move(TheModule),
                                              std::move(TheContext));
-      if (auto Err = TheJIT->addModule(std::move(TSM))) {
-        std::cerr << "JIT addModule 失败: " << llvm::toString(std::move(Err))
-                  << "\n";
+      auto RTOrErr = TheJIT->addModule(std::move(TSM));
+      if (!RTOrErr) {
+        std::cerr << "JIT addModule 失败: "
+                  << llvm::toString(RTOrErr.takeError()) << "\n";
         return;
       }
       // 重新建一个空 Module 给后续输入。
@@ -66,13 +68,18 @@ static void HandleTopLevelExpression() {
   // 跑优化后再交给 JIT。
   OptimizeModule();
 
-  // 把当前 Module 包成 ThreadSafeModule 交给 JIT。
+  // 把当前 Module 包成 ThreadSafeModule 交给 JIT，拿到它的 ResourceTracker。
+  // 注意：每个顶层表达式都是匿名函数 __anon_expr，如果不删掉前一个 module，
+  // 下一个 __anon_expr 会和前一个同名冲突（"Duplicate definition"）。
+  // 所以执行完要 remove 掉。
   auto TSM = llvm::orc::ThreadSafeModule(std::move(TheModule), std::move(TheContext));
-  if (auto Err = TheJIT->addModule(std::move(TSM))) {
-    std::cerr << "JIT addModule 失败: " << llvm::toString(std::move(Err))
+  auto RTOrErr = TheJIT->addModule(std::move(TSM));
+  if (!RTOrErr) {
+    std::cerr << "JIT addModule 失败: " << llvm::toString(RTOrErr.takeError())
               << "\n";
     return;
   }
+  auto RT = std::move(*RTOrErr);
 
   // 准备一个新的空 Module 给后续输入（上下文也新建，避免和已提交的冲突）。
   InitializeModule();
@@ -89,6 +96,11 @@ static void HandleTopLevelExpression() {
   auto *FP = (double (*)())(intptr_t)*ExprSymbol;
   double Result = FP();
   std::cout << "= " << Result << "\n";
+
+  // 执行完后删除这个匿名 module，避免下次 __anon_expr 重名冲突。
+  if (auto Err = TheJIT->removeModule(RT))
+    std::cerr << "JIT removeModule 失败: " << llvm::toString(std::move(Err))
+              << "\n";
 }
 
 static void MainLoop() {
