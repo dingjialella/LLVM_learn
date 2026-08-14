@@ -331,6 +331,8 @@ std::unique_ptr<PrototypeAST> ParsePrototype() {
   while (CurTok == tok_identifier) {
     ArgNames.push_back(IdentifierStr);
     getNextToken();
+    if (CurTok == ',')  // 多参数用逗号分隔
+      getNextToken();
   }
 
   if (CurTok != ')')
