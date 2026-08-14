@@ -54,6 +54,10 @@ ENV PATH=/usr/lib/llvm-18/bin:${PATH}
 ENV CC=clang-18
 ENV CXX=clang++
 
+# 让系统知道 LLVM/MLIR 的共享库位置（libLLVM-18.so、libMLIR.so.18.1 等），
+# 否则运行 MLIR 程序时要手动设 LD_LIBRARY_PATH。
+RUN ldconfig /usr/lib/llvm-18/lib
+
 # 切回非 root 用户 vscode（镜像里已存在，uid=1000），并配置免密 sudo。
 RUN echo "vscode ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers.d/vscode \
     && chmod 0440 /etc/sudoers.d/vscode
