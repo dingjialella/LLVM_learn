@@ -1,0 +1,11 @@
+# 强制所有文本文件用 LF 换行（容器是 Linux，Windows 上 checkout 也保持 LF）。
+# 避免 CRLF 进到容器里导致 shell 脚本/CMake 出问题。
+* text=auto eol=lf
+
+# 二进制文件不做换行转换。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
