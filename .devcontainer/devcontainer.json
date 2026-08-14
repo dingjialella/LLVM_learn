@@ -1,0 +1,54 @@
+// =============================================================================
+// VS Code Devcontainer 配置
+// =============================================================================
+// 用法：在 VS Code 里打开本项目文件夹 -> 按 F1 / Ctrl+Shift+P ->
+//      "Dev Containers: Reopen in Container"，VS Code 会自动用下面的 Dockerfile
+//      构建镜像、启动容器，并把项目目录挂载进容器，你就可以在容器里写代码/编译/跑了。
+//
+// 前置：需要安装 VS Code 扩展 "Dev Containers"（ms-vscode-remote.remote-containers）。
+// =============================================================================
+{
+  "name": "llvm-mlir-learn",
+  // 用我们仓库里的 Dockerfile 构建（它基于本地已有镜像，不下载新镜像）。
+  "build": {
+    "dockerfile": "../Dockerfile"
+  },
+  // 以非 root 用户 vscode 进入容器（基础镜像里已存在，uid=1000）。
+  "remoteUser": "vscode",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+  "workspaceFolder": "/workspace",
+  // 自动装进容器里的 VS Code 扩展（C/C++ 开发用）。
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cpptools-extension-pack",
+        "ms-vscode.cmake-tools",
+        "twxs.cmake",
+        "ms-vscode.cpptools-themes"
+      ],
+      "settings": {
+        // 默认用 clang-18 / clang++ 编译。
+        "C_Cpp.default.compilerPath": "/usr/lib/llvm-18/bin/clang",
+        "C_Cpp.default.cppStandard": "c++17",
+        "C_Cpp.default.cStandard": "c11",
+        "C_Cpp.intelliSenseEngine": "default",
+        // CMake 用 Ninja + clang++。
+        "cmake.configureSettings": {
+          "CMAKE_C_COMPILER": "clang-18",
+          "CMAKE_CXX_COMPILER": "clang++",
+          "CMAKE_GENERATOR": "Ninja"
+        },
+        "cmake.buildDirectory": "${workspaceFolder}/build",
+        "cmake.configureOnOpen": false,
+        "editor.formatOnSave": false
+      }
+    }
+  },
+  // 容器内默认用 bash。
+  "remoteEnv": {
+    "CC": "clang-18",
+    "CXX": "clang++",
+    "PATH": "/usr/lib/llvm-18/bin:${containerEnv:PATH}"
+  }
+}
