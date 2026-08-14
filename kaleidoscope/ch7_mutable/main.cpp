@@ -1,0 +1,140 @@
+// =============================================================================
+// 第 4 章：JIT REPL —— main.cpp
+// =============================================================================
+// 顶层表达式 codegen 后，把整个 Module 交给 JIT 编译，调用匿名函数拿到返回值打印。
+// =============================================================================
+#include "Parser.h"
+#include "Codegen.h"
+#include "JIT.h"
+
+#include <iostream>
+
+#include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
+#include "llvm/Support/Error.h"
+#include "llvm/Support/raw_ostream.h"
+#include "llvm/Support/TargetSelect.h"  // InitializeNativeTarget 等
+
+static void HandleDefinition() {
+  if (auto FnAST = ParseDefinition()) {
+    if (auto *FnIR = FnAST->codegen()) {
+      // 跑优化，再打印，让你看到优化后的 IR。
+      OptimizeModule();
+      std::cout << "Parsed a function definition. 优化后的 IR:\n";
+      FnIR->print(llvm::outs());
+      std::cout << "\n";
+      // 把当前 Module（含这个新函数）交给 JIT，后面调用时能找到它。
+      auto TSM = llvm::orc::ThreadSafeModule(std::move(TheModule),
+                                             std::move(TheContext));
+      if (auto Err = TheJIT->addModule(std::move(TSM))) {
+        std::cerr << "JIT addModule 失败: " << llvm::toString(std::move(Err))
+                  << "\n";
+        return;
+      }
+      // 重新建一个空 Module 给后续输入。
+      InitializeModule();
+    }
+  } else {
+    getNextToken();
+  }
+}
+
+static void HandleExtern() {
+  if (auto P = ParseExtern()) {
+    if (auto *FnIR = P->codegen()) {
+      std::cout << "Parsed an extern. 生成的 IR:\n";
+      FnIR->print(llvm::outs());
+      std::cout << "\n";
+    }
+  } else {
+    getNextToken();
+  }
+}
+
+// 处理顶层表达式：codegen -> 交给 JIT -> 调用匿名函数 -> 打印返回值。
+static void HandleTopLevelExpression() {
+  auto FnAST = ParseTopLevelExpr();
+  if (!FnAST) {
+    getNextToken();
+    return;
+  }
+  auto *FnIR = FnAST->codegen();
+  if (!FnIR) {
+    getNextToken();
+    return;
+  }
+
+  // 跑优化后再交给 JIT。
+  OptimizeModule();
+
+  // 把当前 Module 包成 ThreadSafeModule 交给 JIT。
+  auto TSM = llvm::orc::ThreadSafeModule(std::move(TheModule), std::move(TheContext));
+  if (auto Err = TheJIT->addModule(std::move(TSM))) {
+    std::cerr << "JIT addModule 失败: " << llvm::toString(std::move(Err))
+              << "\n";
+    return;
+  }
+
+  // 准备一个新的空 Module 给后续输入（上下文也新建，避免和已提交的冲突）。
+  InitializeModule();
+
+  // 查匿名函数地址，转成函数指针调用。
+  auto ExprSymbol = TheJIT->lookup(FnIR->getName().str());
+  if (!ExprSymbol) {
+    std::cerr << "JIT lookup 失败: "
+              << llvm::toString(ExprSymbol.takeError()) << "\n";
+    return;
+  }
+
+  // 顶层表达式都是 double() 无参函数，转成这个签名。
+  auto *FP = (double (*)())(intptr_t)*ExprSymbol;
+  double Result = FP();
+  std::cout << "= " << Result << "\n";
+}
+
+static void MainLoop() {
+  while (true) {
+    std::cout << "ready> " << std::flush;
+    switch (CurTok) {
+      case tok_eof:
+        return;
+      case ';':
+        getNextToken();
+        break;
+      case tok_def:
+        HandleDefinition();
+        break;
+      case tok_extern:
+        HandleExtern();
+        break;
+      default:
+        HandleTopLevelExpression();
+        break;
+    }
+  }
+}
+
+int main() {
+  InitBinopPrecedence();
+
+  // 初始化 LLVM 的本机目标后端（JIT 要把 IR 编成宿主机器码，必须先注册目标）。
+  // 没这两行，JIT 会报 "no targets are registered"。
+  llvm::InitializeNativeTarget();
+  llvm::InitializeNativeTargetAsmPrinter();
+  llvm::InitializeNativeTargetAsmParser();
+
+  // 先建 JIT（InitializeModule 要用它的 DataLayout）。
+  TheJIT = JIT::create();
+  if (!TheJIT) {
+    std::cerr << "JIT 创建失败，退出。\n";
+    return 1;
+  }
+
+  InitializeModule();
+  InitializePassManager();
+
+  std::cout << "Kaleidoscope Mutable Variables (第7章). Ctrl+D 结束。\n";
+  std::cout << "试试: def sumn(n) var s=0 in (for i=1,n,1 in s=s+i; s); 然后 sumn(100);\n";
+  getNextToken();
+  MainLoop();
+  return 0;
+}
